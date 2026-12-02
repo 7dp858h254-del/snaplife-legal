@@ -68,3 +68,25 @@ test('util: csv injection safe, passwords, persian digits, escape', () => {
   const csv = toCSV([{ a: '=SUM(1)', b: 'x,"y"' }], [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }]); assert.ok(csv.includes("\"'=SUM(1)\"")); assert.ok(csv.includes('"x,""y"""'));
   assert.ok(passwordIssues('abc').length >= 3); assert.equal(passwordIssues(generatePassword()).length, 0); assert.equal(fmtNum(1234), '۱٬۲۳۴'.replace('٬', ',')); assert.equal(esc('<a href="x">'), '&lt;a href=&quot;x&quot;&gt;'); assert.ok(isEmail('a@b.co') && !isEmail('a@b'));
 });
+
+test('plans match the app\'s approved offers (docs/THREE_TIER_PRICING_APPROVED)', async () => {
+  const s = await fresh(); const P = Object.fromEntries(s.db.products.map((p) => [p.id, p.price]));
+  assert.equal(P.premium_m, 14.99); assert.equal(P.premium_y, 143.9); assert.equal(P.signature_m, 39.99); assert.equal(P.signature_y, 383.9);
+  assert.ok(Math.abs(P.premium_y - P.premium_m * 12 * 0.8) < 0.01); assert.ok(Math.abs(P.signature_y - P.signature_m * 12 * 0.8) < 0.01);
+  const a = s.db.settings.ai; assert.deepEqual([a.premiumText, a.premiumImage, a.signatureText, a.signatureImage, a.trialText, a.trialImage], [60, 8, 180, 24, 3, 1]);
+  assert.deepEqual(s.db.settings.quotas.free, { clothes: 30, outfits: 10, beauty: 20, recipes: 15, groceryLists: 2, plans: 30 });
+  assert.equal(s.db.products.find((p) => p.id === 'childcare_ca').active, false);
+  s.db.purchases.forEach((p) => assert.ok(['premium_m', 'premium_y', 'signature_m', 'signature_y'].includes(p.product)));
+});
+test('parity register: 7 dimensions per feature, validated edits, permission gated', async () => {
+  const s = await fresh(); assert.equal(s.db.features.length, 8); s.db.features.forEach((f) => assert.equal(Object.keys(f.controls).length, 7));
+  assert.throws(() => s.setFeatureControl('style', 'access', 'blocked', 'short'), /۱۲/); assert.throws(() => s.setFeatureControl('style', 'access', 'bogus', 'a long enough reason'), /نامعتبر/);
+  s.setFeatureControl('style', 'access', 'required', 'RBAC server enforcement verified in staging', 'staging_verified'); assert.equal(s.db.features[0].controls.access.state, 'required');
+  const v = await asRole(s, 'support'); assert.throws(() => v.setFeatureControl('style', 'access', 'blocked', 'twelve+ characters here'), PermissionError);
+});
+test('AI global kill switch and quotas need ai.manage; migration upgrades old saved data', async () => {
+  const s = await fresh(); s.setSetting('ai.globalKill', true); assert.equal(s.db.settings.ai.globalKill, true);
+  const f = await asRole(s, 'finance'); assert.throws(() => f.setSetting('ai.premiumText', 1), PermissionError);
+  const m = mem(); const old = await new Store(m).init(); delete old.db.features; old.db.products = [{ id: 'pro_m', name: 'x', price: 1, period: 'month', active: true }]; old.save();
+  const up = await new Store(m).init(); assert.equal(up.db.features.length, 8); assert.ok(up.db.products.some((p) => p.id === 'premium_m'));
+});

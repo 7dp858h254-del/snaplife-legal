@@ -68,10 +68,24 @@ actions['task-revise'] = (d) => noteModal('درخواست اصلاح', d.id, 're
 actions['task-view'] = (d) => { const t = S().db.tasks.find((x) => x.id === d.id); openModal({ title: t.title, body: `<p>${esc(t.summary)}</p><p class="muted">ایجاد: ${fmtDate(t.createdAt, true)}${t.decidedAt ? ` · تصمیم: ${fmtDate(t.decidedAt, true)}` : ''}</p>${t.note ? `<p>یادداشت: ${esc(t.note)}</p>` : ''}` }); };
 actions['task-new'] = (d) => { const dep = deptOf(d.dept); openModal({ title: `وظیفهٔ جدید · ${dep.name}`, body: field('عامل', 'agent', { options: dep.agents.map((a) => [a.id, a.name]) }) + field('عنوان', 'title', { required: true }) + field('توضیح', 'summary', { type: 'textarea' }) + field('اولویت', 'priority', { options: [['normal', 'عادی'], ['high', 'فوری'], ['low', 'کم']] }),
   onSubmit: (f) => { if (!f.title?.trim()) throw new Error('عنوان الزامی است'); S().queueTask(f.agent, f.title.trim(), f.summary, f.priority); toast('به صف اضافه شد'); } }); };
+
+const DIM = { configuration: 'پیکربندی', access: 'دسترسی', quota: 'سهمیه', telemetryCost: 'هزینه و سنجش', support: 'پشتیبانی', privacyStorage: 'حریم و ذخیره', securityAudit: 'امنیت و ممیزی' };
+const PS = { required: ['لازم', 'amber'], blocked: ['مسدود', 'red'], not_applicable: ['نامرتبط', 'gray'] };
+const STAGE = { research: 'پژوهش', prototype: 'نمونهٔ اولیه', staging_verified: 'تأییدشده در استیجینگ', production_verified: 'تأییدشده در تولید' };
+function parity({ store: s }) {
+  const rows = s.db.features; const cnt = (st) => rows.reduce((t, f) => t + Object.values(f.controls).filter((c) => c.state === st).length, 0);
+  return `${pageHead('هم‌خوانی با اپ', 'هر قابلیت اپ باید در پنل کنترل، پشتیبانی و ممیزی داشته باشد. این جدول با قرارداد admin-console/parity-contract.mjs در اپ هم‌خوان است.')}
+  <div class="grid g3" style="margin-bottom:16px"><div class="card kpi"><div class="kpi-label">کنترل‌های لازم</div><div class="kpi-value">${fmtNum(cnt('required'))}</div></div><div class="card kpi bad"><div class="kpi-label">کنترل‌های مسدود</div><div class="kpi-value">${fmtNum(cnt('blocked'))}</div><div class="kpi-foot">برای آماده‌شدن تولید باید صفر شوند</div></div><div class="card kpi"><div class="kpi-label">قابلیت‌ها</div><div class="kpi-value">${fmtNum(rows.length)}</div></div></div>
+  <div class="card table-card"><div class="table-wrap"><table><thead><tr><th>قابلیت</th><th>مرحله</th>${Object.values(DIM).map((d) => `<th>${d}</th>`).join('')}</tr></thead><tbody>${rows.map((f) => `<tr><td><b>${esc(f.name)}</b><br><small class="muted" dir="ltr">${esc(f.source)}</small></td><td>${s.can('flags.manage') ? btn(STAGE[f.stage], 'par-stage', { id: f.id }, 'sm ghost') : esc(STAGE[f.stage])}</td>
+  ${Object.keys(DIM).map((d) => { const c = f.controls[d]; return `<td title="${esc(c.reason)}">${s.can('flags.manage') ? `<button class="btn sm ghost" data-act="par-edit" data-id="${f.id}" data-dim="${d}">${badge(PS[c.state][0], PS[c.state][1])}</button>` : badge(PS[c.state][0], PS[c.state][1])}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+}
+actions['par-edit'] = (d) => { const f = S().db.features.find((x) => x.id === d.id); const c = f.controls[d.dim]; openModal({ title: `${f.name} · ${DIM[d.dim]}`, body: field('وضعیت', 'state', { options: [['required', 'لازم'], ['blocked', 'مسدود'], ['not_applicable', 'نامرتبط']], value: c.state }) + field('دلیل', 'reason', { type: 'textarea', value: c.reason, hint: 'حداقل ۱۲ کاراکتر' }), onSubmit: (v) => { S().setFeatureControl(d.id, d.dim, v.state, v.reason); toast('ذخیره شد'); } }); };
+actions['par-stage'] = (d) => { const f = S().db.features.find((x) => x.id === d.id); openModal({ title: `${f.name} · مرحله`, body: field('مرحله', 'stage', { options: Object.entries(STAGE), value: f.stage }), onSubmit: (v) => { S().setFeatureControl(d.id, null, null, null, v.stage); toast('ذخیره شد'); } }); };
 void AGENTS; void confirmBox;
 
 export default [
   { path: 'ops', title: 'مرکز فرمان', icon: '◎', group: 'ops', render: commandCenter },
   { path: 'queue', title: 'صف تأیید', icon: '✔', group: 'ops', render: queue },
+  { path: 'parity', title: 'هم‌خوانی با اپ', icon: '⇋', group: 'ops', perm: 'dashboard.view', render: parity },
   { path: 'dept', title: 'دپارتمان', icon: '▦', group: 'ops', nav: false, render: deptPage },
 ];

@@ -14,6 +14,10 @@ export class Store {
   async init() {
     let raw = null; try { raw = this.s?.getItem(KEY); } catch {}
     this.db = raw ? JSON.parse(raw) : seedData(this.now());
+    // forward-migrate older saved demo data: add collections/settings that newer versions need
+    const fresh = seedData(this.now()); for (const k of Object.keys(fresh)) if (this.db[k] === undefined) this.db[k] = fresh[k];
+    for (const k of Object.keys(fresh.settings)) { if (this.db.settings[k] === undefined) this.db.settings[k] = fresh.settings[k]; else if (typeof fresh.settings[k] === 'object') this.db.settings[k] = { ...fresh.settings[k], ...this.db.settings[k] }; }
+    if (this.db.products.some((p) => p.id === 'pro_m')) { this.db.products = fresh.products; this.db.users.forEach((u) => { if (u.plan === 'pro') u.plan = 'premium'; u.theme ||= 'rose'; }); this.db.purchases = fresh.purchases; }
     if (!this.db.staff.length) {
       const salt = randomSalt();
       this.db.staff.push({ id: 'staff_owner', name: 'مالک سیستم', email: DEMO_OWNER.email, roleId: 'owner', status: 'active', salt, hash: await hashPassword(DEMO_OWNER.password, salt), mustChange: true, lastLogin: null, createdAt: new Date(this.now()).toISOString() });
@@ -132,6 +136,12 @@ export class Store {
     if (!this.db.settings.agents[agent]?.enabled) throw new ValidationError('این عامل غیرفعال است');
     return this.upsert('tasks', { dept: a.dept, agent, title, summary, priority, status: 'pending', note: '' }, DEPT_PERM[a.dept], 'task');
   }
+  setFeatureControl(id, dim, state, reason, stage) {
+    this.need('flags.manage'); const f = this.db.features.find((x) => x.id === id); if (!f) throw new ValidationError('قابلیت یافت نشد');
+    if (dim) { if (!['required', 'blocked', 'not_applicable'].includes(state)) throw new ValidationError('وضعیت نامعتبر'); if (!f.controls[dim]) throw new ValidationError('بعد نامعتبر'); if ((reason || '').trim().length < 12) throw new ValidationError('دلیل حداقل ۱۲ کاراکتر باشد'); f.controls[dim] = { state, reason: reason.trim() }; }
+    if (stage) { if (!['research', 'prototype', 'staging_verified', 'production_verified'].includes(stage)) throw new ValidationError('مرحله نامعتبر'); f.stage = stage; }
+    this.log('feature.parity', 'feature', `${id} ${dim || 'stage'}`); this.save();
+  }
   setUserStatus(id, status) { this.need('users.manage'); const u = this.db.users.find((x) => x.id === id); if (!u) throw new ValidationError('کاربر یافت نشد'); u.status = status; this.log(`user.${status}`, 'user', u.email); this.save(); }
   setSetting(path, value) { this.need(path.startsWith('ai.') ? 'ai.manage' : path.startsWith('agents.') || path.startsWith('brain.') ? 'flags.manage' : 'settings.manage'); const [a, b, c] = path.split('.'); const o = c ? this.db.settings[a][b] : this.db.settings[a]; o[c || b] = value; this.log('setting', path, JSON.stringify(value)); this.save(); }
 
@@ -142,10 +152,10 @@ export class Store {
     const exp = (from, to = now) => sum(d.expenses.filter((e) => +new Date(e.date) >= from && +new Date(e.date) < to), (e) => e.amount);
     const r30 = rev(since(30)), r60 = rev(since(60), since(30)), e30 = exp(since(30));
     const active = d.users.filter((u) => u.status === 'active');
-    return { users: d.users.length, newUsers30: d.users.filter((u) => +new Date(u.createdAt) >= since(30)).length, active: active.length, paying: d.users.filter((u) => u.plan !== 'free' && u.status === 'active').length,
+    return { users: d.users.length, newUsers30: d.users.filter((u) => +new Date(u.createdAt) >= since(30)).length, active: active.length, paying: d.users.filter((u) => (u.plan === 'premium' || u.plan === 'signature') && u.status === 'active').length,
       revenue30: r30, revenueGrowth: r60 ? ((r30 - r60) / r60) * 100 : 0, expenses30: e30, profit30: r30 - e30, refunds: d.purchases.filter((p) => p.status === 'refunded').length,
       pendingTasks: d.tasks.filter((t) => t.status === 'pending').length, pendingTransfers: d.transfers.filter((t) => t.status === 'pending').length, openReports: d.reports.filter((r) => r.status === 'open').length, liveRooms: d.rooms.filter((r) => r.status === 'live').length,
-      aiCost: sum(d.users, (u) => u.aiCost), conversion: d.users.length ? (d.users.filter((u) => u.plan !== 'free').length / d.users.length) * 100 : 0 };
+      aiCost: sum(d.users, (u) => u.aiCost), conversion: d.users.length ? (d.users.filter((u) => u.plan === 'premium' || u.plan === 'signature').length / d.users.length) * 100 : 0 };
   }
   series(days = 30) {
     const now = this.now(); const byR = groupBy(this.db.purchases.filter((p) => p.status === 'paid'), (p) => dayKey(p.createdAt)); const byE = groupBy(this.db.expenses, (e) => dayKey(e.date)); const out = [];

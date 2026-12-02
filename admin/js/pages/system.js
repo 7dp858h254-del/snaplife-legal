@@ -37,11 +37,26 @@ actions['flag-rollout'] = guard((d) => { const v = Math.max(0, Math.min(100, Num
 export const prepareFlags = (db) => db.flags.forEach((f) => { f.id ||= f.key; });
 
 function ai({ store: s }) {
-  const a = s.db.settings.ai; const ro = s.can('ai.manage') ? '' : 'disabled';
-  const row = (label, k, unit) => `<div class="row"><label for="ai-${k}">${label}</label><span><input class="input" style="width:110px;display:inline-block" id="ai-${k}" type="number" min="0" value="${a[k]}" data-act-change="ai-set" data-k="${k}" ${ro}> ${unit}</span></div>`;
-  return `${pageHead('هوش مصنوعی و محدودیت‌ها', 'سقف مصرف برای کنترل هزینه')}<div class="card">${row('سقف روزانه کاربر رایگان', 'dailyLimitFree', 'درخواست')}${row('سقف روزانه کاربر پرو', 'dailyLimitPro', 'درخواست')}${row('بودجه ماهانه', 'monthlyBudget', 'CAD')}${row('حداکثر مدت یادداشت صوتی', 'voiceMaxSeconds', 'ثانیه')}${row('حداکثر نفرات اتاق', 'roomMaxPeople', 'نفر')}${row('حداکثر مدت اتاق', 'roomMaxHours', 'ساعت')}</div>`;
+  const a = s.db.settings.ai, q = s.db.settings.quotas; const ro = s.can('ai.manage') ? '' : 'disabled';
+  const num = (path, v, w = 90) => `<input class="input" style="width:${w}px;display:inline-block" type="number" min="0" value="${v}" data-act-change="ai-set" data-path="${path}" ${ro} aria-label="${path}">`;
+  const row = (label, k, unit) => `<div class="row"><label>${label}</label><span>${num('ai.' + k, a[k], 110)} ${unit}</span></div>`;
+  const rec = [['clothes', 'لباس'], ['outfits', 'ست ذخیره‌شده'], ['beauty', 'محصول زیبایی'], ['recipes', 'دستور پخت'], ['groceryLists', 'لیست خرید'], ['plans', 'برنامه‌ها']];
+  return `${pageHead('هوش مصنوعی و سهمیه‌ها', 'مطابق سیاست واحد پلن‌های اپ؛ واحدهای هوش مصنوعی بین همهٔ ابزارها مشترک است.')}
+  <div class="card" style="margin-bottom:16px;border-color:${a.globalKill ? 'var(--err)' : 'var(--line)'}"><div class="row" style="border:0"><div><b>کلید قطع اضطراری سراسری</b><br><small class="muted">با روشن شدن، هیچ درخواست هوش مصنوعی به ارائه‌دهنده ارسال نمی‌شود.</small></div>
+   <label class="switch"><input type="checkbox" data-act-change="ai-set" data-path="ai.globalKill" data-bool="1" ${a.globalKill ? 'checked' : ''} ${ro} aria-label="kill switch"><span></span></label></div></div>
+  <div class="grid g2"><div class="card"><h2>واحدهای هوش مصنوعی (متن / تصویر)</h2>
+   <table><thead><tr><th>پلن</th><th>متن</th><th>تصویر</th><th>دوره</th></tr></thead><tbody>
+   <tr><td>رایگان</td><td>۰</td><td>۰</td><td>—</td></tr>
+   <tr><td>آزمایشی ۷ روزه</td><td>${num('ai.trialText', a.trialText, 70)}</td><td>${num('ai.trialImage', a.trialImage, 70)}</td><td>کل دوره</td></tr>
+   <tr><td>پریمیوم</td><td>${num('ai.premiumText', a.premiumText, 70)}</td><td>${num('ai.premiumImage', a.premiumImage, 70)}</td><td>هر ماه</td></tr>
+   <tr><td>سیگنچر</td><td>${num('ai.signatureText', a.signatureText, 70)}</td><td>${num('ai.signatureImage', a.signatureImage, 70)}</td><td>هر ماه</td></tr></tbody></table>
+   <p class="muted" style="font-size:.82rem">اعداد پیش‌فرض: از سند قیمت‌گذاری اپ. این‌ها پیشنهاد پایلوت‌اند و هنوز فروشگاه یا ارائه‌دهندهٔ AI فعال نیست.</p>
+   ${row('سقف هزینهٔ ماهانهٔ هر حساب سیگنچر', 'signatureCeiling', 'CAD')}${row('بودجهٔ ماهانهٔ کل', 'monthlyBudget', 'CAD')}</div>
+  <div class="card"><h2>سهمیهٔ رکوردها</h2><table><thead><tr><th></th><th>رایگان</th><th>آزمایشی</th></tr></thead><tbody>${rec.map(([k, l]) => `<tr><td>${l}</td><td>${num('quotas.free.' + k, q.free[k], 70)}</td><td>${num('quotas.trial.' + k, q.trial[k], 70)}</td></tr>`).join('')}</tbody></table>
+   <p class="muted" style="font-size:.82rem">پس از تنزل پلن، داده‌های ذخیره‌شده حذف نمی‌شوند؛ فقط ساخت مورد جدید محدود می‌شود.</p>
+   <h2 style="margin-top:14px">اتاق و صدا</h2>${row('حداکثر مدت یادداشت صوتی', 'voiceMaxSeconds', 'ثانیه')}${row('حداکثر نفرات اتاق', 'roomMaxPeople', 'نفر')}${row('حداکثر مدت اتاق', 'roomMaxHours', 'ساعت')}</div></div>`;
 }
-actions['ai-set'] = guard((d) => { const v = Number(d.value); if (!(v >= 0)) throw new Error('عدد نامعتبر'); S().setSetting(`ai.${d.k}`, v); toast('ذخیره شد'); });
+actions['ai-set'] = guard((d) => { if (d.bool) { S().setSetting(d.path, d.value); toast(d.value ? 'کلید قطع فعال شد' : 'کلید قطع غیرفعال شد'); rerender(); return; } const v = Number(d.value); if (!(v >= 0)) throw new Error('عدد نامعتبر'); S().setSetting(d.path, v); toast('ذخیره شد'); });
 
 function settings({ store: s }) {
   const g = s.db.settings.general, sec = s.db.settings.security, b = s.db.settings.brain, p = s.db.settings.priorities, m = s.db.settings.memory; const dis = s.can('settings.manage') ? '' : 'disabled';
@@ -72,7 +87,7 @@ void relTime;
 
 export default [
   { path: 'flags', title: 'فیچرفلگ‌ها', icon: '⚑', group: 'sys', perm: 'flags.manage', render: flags },
-  { path: 'ai', title: 'هوش مصنوعی و سقف‌ها', icon: '✦', group: 'sys', perm: 'ai.manage', render: ai },
+  { path: 'ai', title: 'هوش مصنوعی و سهمیه‌ها', icon: '✦', group: 'sys', perm: 'ai.manage', render: ai },
   { path: 'staff', title: 'تیم مدیریت', icon: '☻', group: 'sys', perm: 'staff.view', render: staff },
   { path: 'roles', title: 'نقش‌ها و دسترسی', icon: '⚿', group: 'sys', perm: 'roles.manage', render: roles },
   { path: 'settings', title: 'تنظیمات', icon: '⚙', group: 'sys', perm: 'settings.manage', render: settings },

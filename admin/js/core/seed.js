@@ -23,22 +23,24 @@ export function seedData(now = Date.now()) {
   const roles = SYSTEM_ROLES.map((x) => ({ ...x }));
   const users = Array.from({ length: 64 }, (_, i) => {
     const created = now - Math.floor(r() * 120) * DAY - Math.floor(r() * DAY);
-    const plan = pick(['free', 'free', 'free', 'pro', 'pro', 'premium']);
+    const plan = pick(['free', 'free', 'free', 'trial', 'premium', 'premium', 'signature']);
     return { id: `u${i + 1}`, name: `${pick(NAMES)} ${pick(FAM)}`, email: `user${i + 1}@example.com`, country: pick(COUNTRIES), plan,
-      status: r() < 0.06 ? 'suspended' : 'active', createdAt: new Date(created).toISOString(),
+      theme: pick(['rose', 'slate', 'natural']), status: r() < 0.06 ? 'suspended' : 'active', createdAt: new Date(created).toISOString(),
       lastActive: new Date(now - Math.floor(r() * 20) * DAY).toISOString(), aiCost: +(r() * 2.4).toFixed(2), notes: '' };
   });
+  // Canonical offers: docs/THREE_TIER_PRICING_APPROVED_2026-11-20.md in snaplife-mobile (CAD, pilot proposal, not live store prices)
   const products = [
-    { id: 'pro_m', name: 'پرو ماهانه', price: 6.99, period: 'month', active: true },
-    { id: 'pro_y', name: 'پرو سالانه', price: 59.99, period: 'year', active: true },
-    { id: 'prem_m', name: 'پریمیوم ماهانه', price: 12.99, period: 'month', active: true },
-    { id: 'ai_pack', name: 'بسته اعتبار هوش مصنوعی', price: 4.99, period: 'once', active: true },
+    { id: 'premium_m', tier: 'premium', name: 'پریمیوم ماهانه', price: 14.99, period: 'month', active: true },
+    { id: 'premium_y', tier: 'premium', name: 'پریمیوم سالانه', price: 143.9, period: 'year', active: true },
+    { id: 'signature_m', tier: 'signature', name: 'سیگنچر ماهانه', price: 39.99, period: 'month', active: true },
+    { id: 'signature_y', tier: 'signature', name: 'سیگنچر سالانه', price: 383.9, period: 'year', active: true },
+    { id: 'childcare_ca', tier: 'addon', name: 'افزونهٔ مهدکودک کانادا (جداگانه)', price: 0, period: 'month', active: false },
   ];
   const purchases = [];
-  users.filter((u) => u.plan !== 'free').forEach((u) => {
+  users.filter((u) => u.plan === 'premium' || u.plan === 'signature').forEach((u) => {
     const n = 1 + Math.floor(r() * 4);
     for (let k = 0; k < n; k++) {
-      const p = pick(products); const st = r() < 0.07 ? 'refunded' : r() < 0.04 ? 'failed' : 'paid';
+      const p = pick(products.filter((x) => x.tier === u.plan)); const st = r() < 0.07 ? 'refunded' : r() < 0.04 ? 'failed' : 'paid';
       purchases.push({ id: `p${purchases.length + 1}`, userId: u.id, product: p.id, amount: p.price, currency: 'CAD', status: st,
         store: pick(['apple', 'apple', 'google']), createdAt: new Date(now - Math.floor(r() * 90) * DAY - Math.floor(r() * DAY)).toISOString() });
     }
@@ -87,10 +89,15 @@ export function seedData(now = Date.now()) {
     general: { appName: 'SnapLife', supportEmail: 'support@ghadimdeveloper.com', currency: 'CAD', timezone: 'America/Vancouver', maintenance: false },
     brain: { mode: 'approval', briefHour: 8, requireApprovalFor: ['publish', 'sales', 'finance'] },
     agents: Object.fromEntries(AGENTS.map((a) => [a.id, { enabled: true }])),
-    ai: { dailyLimitFree: 5, dailyLimitPro: 50, monthlyBudget: 300, voiceMaxSeconds: 30, roomMaxPeople: 6, roomMaxHours: 12 },
+    // AI units are SHARED per account (docs/PRICING_QUOTAS_CANONICAL_V2.md). Free has 0 cloud AI.
+    ai: { globalKill: false, trialText: 3, trialImage: 1, premiumText: 60, premiumImage: 8, signatureText: 180, signatureImage: 24, signatureCeiling: 14, monthlyBudget: 300, voiceMaxSeconds: 30, roomMaxPeople: 6, roomMaxHours: 12 },
+    quotas: { free: { clothes: 30, outfits: 10, beauty: 20, recipes: 15, groceryLists: 2, plans: 30 }, trial: { clothes: 100, outfits: 30, beauty: 100, recipes: 100, groceryLists: 10, plans: 100 } },
     security: { sessionMinutes: 60, maxAttempts: 5, lockMinutes: 15, minPasswordLength: 10 },
     priorities: { monthlyGoal: 'رسیدن به ۱٬۰۰۰ کاربر فعال', budget: 800, calendar: 'هفته‌ای ۴ پست' },
     memory: { voice: 'گرم، ساده، بدون اغراق', audience: 'زنان ۲۵ تا ۴۵ سال، علاقه‌مند استایل و برنامه‌ریزی', prices: 'پرو ۶٫۹۹ / سال ۵۹٫۹۹' },
   };
-  return { roles, staff: [], users, products, purchases, expenses, transfers, assets, announcements, rooms, reports, flags, tasks, audit: [], settings };
+  const dims = ['configuration', 'access', 'quota', 'telemetryCost', 'support', 'privacyStorage', 'securityAudit'];
+  const F = (id, name, stage, src, st) => ({ id, name, stage, source: src, controls: Object.fromEntries(dims.map((d, i) => [d, { state: { r: 'required', b: 'blocked', n: 'not_applicable' }[st[i]], reason: 'مطابق قرارداد هم‌خوانی اپ (admin-console/parity-contract.mjs)' }])) });
+  const features = [F('style', 'My Style', 'prototype', 'N05 / PR #18', 'rbbbrbb'), F('beauty', 'My Beauty', 'prototype', 'N06 / PR #18', 'rbbnrbb'), F('kitchen', 'My Kitchen', 'prototype', 'N07 / PR #28', 'rbbnrbb'), F('account-auth', 'Account & recovery', 'prototype', 'N02 / PR #29', 'rbrnrbb'), F('free-trial-premium', 'Free / trial / paid', 'prototype', 'N14-N17 / PR #27', 'rbbbrrb'), F('childcare-ca', 'Childcare Canada add-on', 'prototype', 'N18 / PR #23', 'rbbbrbb'), F('voice-rooms', 'Invite-only voice rooms', 'research', 'N19 / PR #24', 'rbbbrrb'), F('themes', 'Appearance themes', 'prototype', 'N04 / PR #14', 'nnnnrrn')];
+  return { roles, features, staff: [], users, products, purchases, expenses, transfers, assets, announcements, rooms, reports, flags, tasks, audit: [], settings };
 }
