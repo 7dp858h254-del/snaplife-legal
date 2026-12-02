@@ -71,11 +71,11 @@ export function seedData(now = Date.now()) {
     { id: 'rp3', kind: 'user', target: 'u14', reason: 'نام کاربری توهین‌آمیز', status: 'resolved', createdAt: new Date(now - 6 * DAY).toISOString() },
   ];
   const flags = [
-    { key: 'ai_assistant', label: 'دستیار هوش مصنوعی', enabled: true, rollout: 30 },
-    { key: 'voice_notes', label: 'یادداشت صوتی', enabled: true, rollout: 50 },
-    { key: 'voice_rooms', label: 'اتاق‌های صوتی', enabled: true, rollout: 20 },
-    { key: 'ai_manicure', label: 'پیش‌نمایش مانیکور با AI', enabled: false, rollout: 0 },
-    { key: 'wardrobe_styling', label: 'استایل از کمد من', enabled: true, rollout: 40 },
+    { id: 'ai_assistant', key: 'ai_assistant', label: 'دستیار هوش مصنوعی', enabled: true, rollout: 30 },
+    { id: 'voice_notes', key: 'voice_notes', label: 'یادداشت صوتی', enabled: true, rollout: 50 },
+    { id: 'voice_rooms', key: 'voice_rooms', label: 'اتاق‌های صوتی', enabled: true, rollout: 20 },
+    { id: 'ai_manicure', key: 'ai_manicure', label: 'پیش‌نمایش مانیکور با AI', enabled: false, rollout: 0 },
+    { id: 'wardrobe_styling', key: 'wardrobe_styling', label: 'استایل از کمد من', enabled: true, rollout: 40 },
   ];
   const tasks = []; const statuses = ['pending', 'approved', 'approved', 'rejected', 'revision', 'approved'];
   AGENTS.forEach((a, i) => (TASKS[a.id] || []).forEach((title, j) => {
